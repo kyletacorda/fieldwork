@@ -1,0 +1,10 @@
+.openai
+.git
+*.pdf
+*.zip
+**/*.pdf
+**/private/**
+tests/__pycache__
+
+
+.env*

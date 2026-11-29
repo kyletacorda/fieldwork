@@ -1,0 +1,7 @@
+.vercel/
+node_modules/
+__pycache__/
+*.pdf
+.env*
+!.env.example
+

@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><title>Exam room browser journey</title>
+<output data-status="running">Starting exam checks</output>
+<iframe title="Fieldwork" style="width:1200px;height:850px"></iframe>
+<script>
+const frame=document.querySelector('iframe'),out=document.querySelector('output');
+const win=()=>frame.contentWindow,find=s=>frame.contentDocument.querySelector(s);
+const check=(value,label)=>{if(!value) throw Error(label);out.textContent='Passed '+label;};
+const open=(url)=>new Promise(resolve=>{frame.onload=resolve;frame.src=url;});
+async function click(selector){
+  const el=find(selector);
+  check(el && !el.disabled,'control '+selector);
+  el.click();
+  await win().eval('mutation');
+  await Promise.resolve();
+}
+(async()=>{
+  await open('/exam.html');
+  find('[name=count]').value=6;
+  await click('#mock-setup button');
+  check(find('#mock-clock') && !find('[data-correct]'),'timed paper with solutions hidden');
+  const start=win().eval('runs()[0].start');
+  // Pick a known wrong answer. This lets the journey follow the correction into the notebook.
+  const wrong=win().eval("const q=questionById(runs()[0].ids[0]);q.options.findIndex(v=>v!==q.answer)");
+  await click('[name=response][value="'+wrong+'"]');await click('[data-flag]');await click('.exam-actions [data-move="1"]');
+  const saved=win().eval('progressStore.validate(progressStore.snapshot())');
+  await open('/exam.html?resume=1');
+  check(find('.exam-line').textContent.includes('Question 2'),'position resumes');
+  await click('.mock-grid [data-move="0"]');
+  check(find('input:checked').value===String(wrong) && find('[data-flag]').getAttribute('aria-pressed')==='true','answers and flags resume');
+  win().localStorage.clear();
+  win().eval('progressStore.restore('+JSON.stringify(saved)+')');
+  await open('/exam.html?restored=1');
+  check(find('.exam-line').textContent.includes('Question 2'),'restore preserves exported position');
+  await click('.mock-grid [data-move="0"]');
+  check(win().eval('runs()[0].start')===start && find('input:checked').value===String(wrong),'active paper restored with original deadline');
+  await click('[data-finish]');await click('[data-cancel]');
+  await click('[data-finish]');await click('[data-submit]');
+  check(find('.result-score').textContent.includes('0 / 6'),'blank and incorrect responses score zero');
+  check(find('.exam-paper p').textContent.includes('5 unanswered'),'report counts blanks');
+  await click('#missed-only');await click('#all-results');
+  check(find('#trend').textContent.includes('0/6'),'attempt saved in trends');
+  await open('/review.html?from=exam#notebook');
+  check(find('#review-view').textContent.includes('Last missed choice on a mock paper'),'notebook includes mock miss');
+  await open('/exam.html?study=1#plan');
+  find('[name=date]').value='2027-02-28';find('[name=minutes]').value=45;find('[name=priority]').value='structure';
+  await click('#plan-settings button');
+  check(find('#exam-status').textContent.includes('saved'),'plan saved');
+  await open('/exam.html?study=2#plan');
+  check(find('[name=minutes]').value==='45' && find('[name=priority]').value==='structure','plan preferences persist');
+  await open('/exam.html?mode=structure');
+  check(find('[name=count]').max==='4' && find('[name=count]').value==='4','small subject capacity shown');
+  await click('#mock-setup button');
+  const end=win().eval('activeRun(runs()).end');
+  win().Date.now=()=>end+1000;
+  await win().tick();
+  check(find('.exam-paper').textContent.includes('Time expired'),'automatic expiry');
+  check(win().eval('runs().length===2 && runs()[1].closed===runs()[1].end'),'expired once at original deadline');
+  win().eval('progressStore.validate(progressStore.snapshot())');
+  for(const width of [375,768,1200]){
+    frame.style.width=width+'px';
+    for(const section of ['setup','plan','history']){
+      await open('/exam.html?width='+width+'&screen='+section+'#'+section);
+      check(frame.contentDocument.documentElement.scrollWidth<=win().innerWidth,'layout '+section+' at '+width);
+    }
+    await click('[data-result]');check(frame.contentDocument.documentElement.scrollWidth<=win().innerWidth,'results layout '+width);
+  }
+  out.dataset.status='passed';out.textContent='Passed timed exam, flagging, resume, active backup restore, submission, auto-expiry, mistake notebook, study plan, history and responsive layouts.';
+})().catch(e=>{out.dataset.status='failed';out.textContent=e.stack||String(e);});
+</script>

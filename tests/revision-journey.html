@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><title>Revision browser journey</title><output data-status="running">Starting</output><iframe title="Local reviewer" style="width:375px;height:850px"></iframe><script>
+const frame=document.querySelector('iframe'),result=document.querySelector('output');
+const win=()=>frame.contentWindow, doc=()=>frame.contentDocument, find=s=>doc().querySelector(s);
+const open=url=>new Promise(resolve=>{frame.onload=resolve;frame.src=url;});
+const check=(condition,label)=>{if(!condition)throw Error(label);};
+async function waitFor(test,label){
+  for(let i=0;i<100;i++){if(test())return;await new Promise(r=>setTimeout(r,10));}
+  throw Error(label);
+}
+async function clickThen(selector,ready){
+  const b=find(selector);check(b&&!b.disabled,selector);b.click();await waitFor(ready,selector+' did not finish');
+}
+const next=()=>find('[data-revision=next]');
+const num=()=>win().eval('learner.get("revisionSession").index');
+(async()=>{
+  await open('/formulas.html#channel-sections');find('#pin-formula').click();
+  check(find('#pin-formula').getAttribute('aria-pressed')==='true','pin feedback');
+  await open('/review.html#revision');
+  check(find('.revision-list').textContent.includes('Saved formula'),'priority appears in preview');
+  await clickThen('[data-revision=start]',()=>find('form.choices'));
+  check(doc().activeElement===find('[data-revision-heading]'),'screen-reader focus starts at the prompt');
+  const input=find('input[name=choice]');input.focus();check(doc().activeElement===input,'radio can receive keyboard focus');
+  input.click();find('[name=confidence]').value='low';
+  await clickThen('.choices button',next);
+  check(doc().activeElement===find('[data-revision-feedback]'),'graded feedback receives focus');
+  const before=win().eval('JSON.stringify(learner.get("revisionSession"))');
+  await open('/index.html?backup=revision');
+  let exported;
+  win().URL.createObjectURL=blob=>{exported=blob;return 'blob:revision-test';};
+  win().HTMLAnchorElement.prototype.click=function(){};
+  find('#export-progress').click();
+  const raw=await exported.text();
+  win().localStorage.clear();
+  await open('/index.html?device=2');
+  const file=new (win().File)([raw],'review.json',{type:'application/json'}),dt=new (win().DataTransfer)();
+  dt.items.add(file);find('#backup-file').files=dt.files;
+  await find('#backup-file').onchange();
+  check(!find('#restore-progress').disabled,'transfer validates revision');
+  await new Promise(resolve=>{frame.onload=resolve;find('#restore-progress').click();});
+  await open('/review.html?resume=1#revision');
+  check(win().eval('JSON.stringify(learner.get("revisionSession"))')===before && next(),'restored answer and feedback match');
+  await clickThen('[data-revision=next]',()=>num()===1);
+  find('input[name=choice]').click();await clickThen('.choices button',next);
+  await clickThen('[data-revision=next]',()=>num()===2);
+  for(const i of [2,3]){
+    check(!find('.equations'),'recall initially hides formula');
+    await clickThen('[data-revision=reveal]',()=>find('[data-revision=hard]'));
+    await clickThen('[data-revision=hard]',next);
+    await clickThen('[data-revision=next]',()=>num()===i+1);
+  }
+  check(find('h2').textContent==='Revision complete' && doc().querySelectorAll('.revision-list li').length===4,'complete summary');
+  const snapshot=win().eval('JSON.stringify(progressStore.snapshot().records)');
+  for(const width of [320,375,768,1200]){
+    frame.style.width=width+'px';
+    check(doc().documentElement.scrollWidth<=win().innerWidth,'summary width '+width);
+    const headerBottom=find('header').getBoundingClientRect().bottom;
+    check([...doc().querySelectorAll('header nav a')].every(a=>a.getBoundingClientRect().bottom<=headerBottom+1),'navigation stays inside header at '+width);
+  }
+  await open('/review.html?complete=1#revision');
+  check(win().eval('JSON.stringify(progressStore.snapshot().records)')===snapshot,'reopening does not regrade answers');
+  const now=win().Date.now();win().Date.now=()=>now+86400000;win().dispatchEvent(new Event('focus'));
+  check(find('[data-revision=start]'),'next Manila day offers new session');
+  frame.style.width='320px';await clickThen('[data-revision=start]',()=>find('form.choices'));
+  check(doc().documentElement.scrollWidth<=win().innerWidth,'phone question layout');
+  find('[data-theme-switch]').click();check(doc().documentElement.hasAttribute('data-theme'),'theme switch in session');
+  await open('/library.html#channel-sections');
+  check(doc().body.textContent.includes('Each sloping side is 2.5 m'),'extended lesson available');
+  result.dataset.status='passed';result.textContent='Passed revision selection, focus, small screens, formula reveal, saved answer transfer, completion, replay and next-day rollover.';
+})().catch(e=>{result.dataset.status='failed';result.textContent=e.stack||String(e);});
+</script>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Daily practice and topic quizzes for the Philippine Civil Engineers Licensure Examination.">
+<title>Fieldwork | CELE Review</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
+<script defer src="transfer.js"></script>
+<script src="lessons.js" defer></script>
+<script defer src="hydraulic-lessons.js"></script><script defer src="fluid-lessons.js"></script><script defer src="soil-lessons.js"></script><script defer src="foundation-lessons.js"></script>
+<script src="learning.js" defer></script><script defer src="retention.js"></script>
+<script src="questions.js" defer></script><script defer src="exams.js"></script><script defer src="revision.js"></script>
+<script src="app.js" defer></script><script defer src="transfer-ui.js"></script>
+<script defer src="sync-merge.js"></script><script defer src="cloud-sync.js"></script></head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="shell top"><a class="brand" href="index.html"><span aria-hidden="true">◈</span> Fieldwork</a><nav aria-label="Main navigation"><a href="index.html" aria-current="page">Study desk</a><a href="library.html">Library</a><a href="formulas.html">Formulas</a><a href="review.html">Review</a><a href="exam.html">Exam room</a><a href="#topics">Practice</a></nav><button class="theme" data-theme-switch>Theme</button></div></header>
+<main id="main" class="shell">
+<div class="intro desk-title"><div><div class="eyebrow">Civil engineering / Board review</div><h1>Your study desk</h1></div><a class="exam" href="https://www.prc.gov.ph/2027-schedule-examination">CELE · March 1–2, 2027</a></div>
+<div class="overview"><section class="hero" aria-label="Recommended lesson">
+<div class="blueprint" aria-hidden="true"><svg viewBox="0 0 440 260" fill="none"><g stroke="currentColor"><path d="M12 170H429M12 182H429M25 170L89 79L153 170L217 79L281 170L345 79L409 170M89 79H345M89 79V170M153 79V170M217 79V170M281 79V170M345 79V170M89 79L153 170L217 79L281 170L345 79M37 182V204H12M398 182V204H425" stroke-width="2"/><path d="M25 215H409M25 208V222M409 208V222M89 50V75M345 50V75M89 57H345M217 43V220" stroke-dasharray="4 4"/><circle cx="89" cy="79" r="5"/><circle cx="217" cy="79" r="5"/><circle cx="345" cy="79" r="5"/></g></svg></div>
+<div id="study-next" class="hero-content"></div></section>
+<aside class="panel stats" aria-label="Study progress">
+<div><div><strong id="read-count">0</strong><span>Library lessons reviewed</span><progress id="read-progress" aria-label="Library lessons reviewed"></progress></div></div>
+<div><div><strong id="countdown">—</strong><span id="countdown-label">Days until exam</span></div></div>
+<div><div><strong id="accuracy">—</strong><span>First-attempt accuracy</span></div></div></aside></div>
+<section class="daily-strip" id="daily"><div><div class="eyebrow" id="daily-date"></div><h2>Daily challenge</h2><p id="daily-description"></p><label class="archive-label">Past results <select id="daily-history"></select></label></div><button class="primary" id="daily-button">Start daily quiz</button></section>
+<section class="daily-strip"><div><h2>Daily refresher</h2><p id="review-count"></p></div><div class="formula-actions"><a class="secondary" href="review.html">Open review</a><a class="text-link" href="review.html#revision">Final revision</a></div></section>
+<section class="daily-strip"><div><h2>Study plan</h2><p id="plan-next"></p></div><a class="secondary" href="exam.html#plan">Open schedule</a></section>
+<section id="activity" class="panel activity"><div class="section-heading"><div><h2>Study activity</h2><p>Lessons, first answers, daily challenges, refreshers and mock exams.</p></div><span id="completed" class="tag">0 days completed</span></div><div id="activity-summary" class="activity-summary"></div><div class="calendar-scroll"><div id="calendar" class="calendar"></div></div><div class="calendar-footer"><span id="calendar-detail" aria-live="polite">Select a date for its study record.</span><div class="legend">Activities <i></i>0 <i></i>1 <i></i>2 <i></i>3+</div></div></section>
+<section id="topics"><div class="section-heading"><div><h2>Practice by topic</h2><p>Five-question drills across seven board review topics.</p></div></div><div id="topics-grid" class="topics"></div></section>
+<section class="panel activity" id="sync"><h2>Progress sync</h2>
+<p data-cloud-status role="status">Checking connection…</p><p id="sync-detail"></p>
+<form id="pair-device" hidden><label for="study-code">Private study code</label><div class="formula-actions"><input id="study-code" name="code" type="password" autocomplete="current-password" required><button class="primary">Connect device</button></div></form>
+<div class="formula-actions" id="sync-conflict" hidden><button type="button" class="secondary" value="local">Keep device changes</button><button type="button" class="secondary" value="cloud">Keep cloud changes</button></div><button class="secondary" id="sync-retry" hidden>Retry sync</button>
+</section>
+<section class="panel activity" id="transfer" hidden><h2>Earlier progress files</h2><p>Import a previous Fieldwork file or export a recovery copy.</p>
+<button class="secondary" id="export-progress">Download progress</button>
+<p><label for="backup-file">Choose a Fieldwork backup</label><br><input type="file" id="backup-file" accept=".json,application/json"></p>
+<p aria-live="polite" id="transfer-note"></p><button class="secondary" disabled id="restore-progress">Restore selected backup</button> <button class="secondary" hidden id="undo-progress">Undo last restore</button></section>
+</main>
+<footer class="shell"><a data-sync-link class="text-link" href="#sync">Cloud sync</a> <span data-storage-notice></span></footer>
+<dialog id="quiz" aria-labelledby="quiz-title"><div class="dialog-top"><span id="quiz-meta" class="eyebrow"></span><button id="close" class="close" aria-label="Close quiz">×</button></div><div id="quiz-content"></div></dialog>
+</body>
+</html>

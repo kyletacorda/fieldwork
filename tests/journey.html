@@ -1,0 +1,189 @@
+<!doctype html><meta charset="utf-8"><title>Fieldwork browser tests</title>
+<output data-status="running">Starting browser checks</output>
+<iframe title="Application under test" style="width:1200px;height:850px"></iframe>
+<script>
+const frame = document.querySelector('iframe');
+const out = document.querySelector('output');
+const find = selector => frame.contentDocument.querySelector(selector);
+function click(selector) {
+  const node = find(selector);
+  if (!node || node.disabled) throw Error('Unavailable control '+selector);
+  node.click();
+}
+function verify(value, label) {
+  if (!value) throw Error(label);
+  out.textContent = 'Passed '+label;
+}
+function loadPage(url) {
+  return new Promise(resolve => {
+    frame.onload = resolve;
+    const target = new URL(url,location.origin);
+    target.searchParams.set('test',Date.now());
+    frame.src = target.href;
+  });
+}
+function navigate(clickSelector) {
+  return new Promise(resolve => {frame.onload = resolve; click(clickSelector);});
+}
+(async()=>{
+  await loadPage('/');
+  const lessonCount=frame.contentWindow.eval('lessons.length');
+  verify(lessonCount>35 && find('#read-count').textContent === '0 / '+lessonCount,'empty dashboard');
+  await navigate('#study-next a');
+  verify(find('h1').textContent.includes('Liquid weight'),'recommended lesson link');
+  click('#bookmark'); click('#mark-read'); click('.choices label'); click('.choices button');
+  verify(find('#answer-detail').textContent.includes('Density'),'first answer feedback');
+  await navigateReload();
+  verify(find('#check .eyebrow').textContent.includes('2 of 3'),'quiz persisted across reload');
+  for(let i=0;i<2;i++){click('.choices label');click('.choices button');click('#next-check');}
+  verify(find('#check h2').textContent.includes('/ 3 correct'),'lesson result');
+  await loadPage('/library.html');
+  click('#saved');
+  verify(frame.contentDocument.querySelectorAll('.lesson-row').length === 1,'saved filter');
+  click('#saved');find('#find').value='pressure';find('#find').dispatchEvent(new Event('input'));
+  const n=frame.contentDocument.querySelectorAll('.lesson-row').length;
+  verify(n>0 && n<lessonCount,'concept search');
+  await loadPage('/library.html?lesson=1#pressure-head');
+  find('#depth').value='5';find('#depth').dispatchEvent(new Event('input'));
+  verify(find('#reading').textContent.includes('49.050 kPa'),'pressure model');
+  click('[data-theme-switch]');
+  const theme=frame.contentDocument.documentElement.dataset.theme;
+  await loadPage('/');
+  verify(frame.contentDocument.documentElement.dataset.theme===theme,'saved theme');
+  verify(find('#read-count').textContent==='1 / '+lessonCount,'reading completion');
+  click('#daily-button');
+  click('[data-choice]');click('#advance');
+  click('#close');await navigateReload();click('#daily-button');
+  verify(find('#quiz-meta').textContent.includes('2 of 6'),'personalized daily resumes with pinned questions');
+  for(let i=1;i<6;i++){
+    verify(!find('.feedback'),'daily solution hidden during challenge');
+    click('[data-choice]');click('#advance');
+  }
+  verify(find('#quiz-title').textContent.includes('/ 6 correct'),'daily score');click('#done');
+  const xp=find('#review-count').textContent;
+  await navigateReload();click('#daily-button');verify(find('#done'),'completed daily replay');click('#done');
+  verify(find('#review-count').textContent===xp,'replaying daily has no rewards');
+  const frozen=frame.contentWindow.eval('JSON.stringify(state.daily[today()])');
+  const oldClock=frame.contentWindow.Date.now;
+  const completedDay=frame.contentWindow.today();
+  frame.contentWindow.Date.now=()=>oldClock()+86400000;
+  frame.contentWindow.drawDashboard();
+  find('#daily-history').value=String(completedDay);find('#daily-history').dispatchEvent(new Event('change'));
+  verify(find('#quiz-content').querySelectorAll('.result-item').length===6,'six saved questions available in the archive after Manila date change');
+  click('#done');
+  frame.contentWindow.Date.now=oldClock;frame.contentWindow.drawDashboard();
+  verify(frame.contentWindow.eval('JSON.stringify(state.daily[today()])')===frozen,'archived answers preserved');
+  const day=frame.contentWindow.today(), ids=d=>frame.contentWindow.dailyQuestions(d).map(q=>q.id).join();
+  verify(ids(day)===ids(day) && ids(day)!==ids(day+1),'daily rotation');
+  click('[data-topic="5"]');click('[data-choice]');click('#advance');click('#close');await navigateReload();click('[data-topic="5"]');
+  verify(find('#quiz-meta').textContent.includes('2 of 5'),'topic quiz resume');click('#close');
+  // Capture the actual downloadable JSON before simulating a second, empty device.
+  const source = frame.contentWindow;
+  let blob;
+  const makeURL = source.URL.createObjectURL.bind(source.URL);
+  source.URL.createObjectURL = value => {blob=value;return makeURL(value);};
+  source.HTMLAnchorElement.prototype.click = function(){};
+  click('#export-progress');
+  const exported = await blob.text();
+  const original = JSON.parse(exported).records;
+  verify(Object.keys(original['fieldwork-cele-v1'].daily).length===1,'export contains daily history');
+  source.localStorage.clear();
+  source.localStorage.setItem('unrelated','keep');
+  source.localStorage.setItem('fieldwork.learn.v1.saved.soil-phases','true');
+  frame.style.width='375px';
+  await navigateReload();
+  async function selectBackup(text) {
+    const win=frame.contentWindow;
+    const files=new win.DataTransfer();
+    files.items.add(new win.File([text],'progress.json',{type:'application/json'}));
+    find('#backup-file').files=files.files;
+    await find('#backup-file').onchange();
+  }
+  await selectBackup('{"format":"invalid"}');
+  verify(find('#restore-progress').disabled,'invalid backup rejected');
+  await selectBackup(exported);
+  verify(!find('#restore-progress').disabled && find('#transfer-note').textContent.includes('1 completed daily quizzes'),'restore preview');
+  await navigate('#restore-progress');
+  verify(find('#read-count').textContent==='1 / '+lessonCount,'restore completion');
+  function checkRecords() {
+    const current=frame.contentWindow.eval('progressStore.snapshot().records');
+    verify(Object.keys(original).length===Object.keys(current).length && Object.entries(original).every(([k,v])=>JSON.stringify(current[k])===JSON.stringify(v)), 'restored bookmarks, readings, quiz history and drafts match exactly');
+  }
+  checkRecords();
+  click('[data-topic="5"]');verify(find('#quiz-meta').textContent.includes('2 of 5'),'transferred draft resumes');click('#close');
+  await selectBackup(exported);
+  await navigate('#restore-progress');
+  checkRecords();
+  frame.contentWindow.confirm=()=>true;
+  await navigate('#undo-progress');
+  verify(find('#read-count').textContent==='0 / '+lessonCount,'undo recovers original destination progress after repeated import');
+  verify(frame.contentWindow.localStorage.getItem('fieldwork.learn.v1.saved.soil-phases')==='true','original bookmark restored');
+  verify(frame.contentWindow.localStorage.getItem('unrelated')==='keep','other application data preserved');
+  await loadPage('/library.html?release=2#pipe-losses');
+  for(let i=0;i<4;i++){
+    verify(find('#check .eyebrow').textContent.includes('Mixed pipeline quiz'),'mixed quiz loaded');
+    click('.choices label');click('.choices button');click('#next-check');
+  }
+  verify(find('#check h2').textContent.includes('/ 4 correct'),'mixed quiz results');
+  await loadPage('/formulas.html?test=explorer#channel-sections');
+  verify(find('#formula-picker').value==='channel-sections','formula deep link');
+  const slider=find('#experiment input');
+  slider.value='4';slider.dispatchEvent(new Event('input'));
+  verify(find('#experiment output').textContent.includes('10.00 m'),'channel perimeter diagram changes');
+  click('.atlas-page details summary');
+  verify(find('.atlas-page details').open,'worked case is available');
+  await navigate('.atlas-page a');
+  verify(find('h1').textContent.includes('channel sections'),'related lesson link');
+  await loadPage('/formulas.html?test=sheet#sheet');
+  const allSheet=frame.contentDocument.querySelectorAll('.sheet-group article').length;
+  verify(allSheet===lessonCount,'cheat sheet covers library');
+  find('#formula-find').value='metacentric';find('#formula-find').dispatchEvent(new Event('input'));
+  verify(frame.contentDocument.querySelectorAll('.sheet-group article').length===1,'sheet filtered by concept');
+  let printed=false;frame.contentWindow.print=()=>{printed=true;};click('#print-sheet');verify(printed,'print current sheet');
+  const changed=new Promise(resolve=>frame.contentWindow.addEventListener('hashchange',resolve,{once:true}));
+  click('[data-mode="recall"]');await changed;
+  verify(!find('#formula-view .equations'),'recall answer initially hidden');
+  click('#reveal');click('#repeat');click('#reveal');click('#recalled');
+  verify(find('#again'),'recall round completed');click('#again');verify(find('#reveal'),'second recall round');
+  for(const id of ['curved-gate','pipe-networks','uscs','clay-history']){
+    await loadPage('/library.html?batch=3#'+id);
+    click('.choices label');click('.choices button');
+    verify(find('#answer-detail').textContent.length>20,'batch question feedback for '+id);
+  }
+  await loadPage('/review.html?phase=4#notebook');
+  click('.notebook-entry summary');
+  const note=find('[data-note]');note.value='Start with units <em>first</em>';note.dispatchEvent(new Event('input'));
+  await navigateReload();verify(find('[data-note]').value.includes('<em>first</em>'),'notebook notes persisted as text');
+  click('.notebook-entry summary');click('[data-task="similar"]');
+  click('.choices label');find('[name=confidence]').value='low';click('.choices button');
+  verify(find('#practice-feedback').textContent.includes('Next review'),'adaptive practice stores confidence and next date');
+  await loadPage('/review.html?phase=4#mastery');click('.notebook-entry summary');
+  verify(find('.review-row').textContent.includes('first attempts') || find('.review-row').textContent.includes('No question evidence'),'mastery evidence displayed');
+  await loadPage('/review.html?phase=4#today');
+  frame.contentWindow.eval("learner.put('card.fluid-properties',{due:phDay(),interval:1,last:phDay()-1,rating:'again'})");
+  await navigateReload();
+  click('[data-task="card"][data-id="fluid-properties"]');click('[data-task="reveal"]');click('[data-task="hard"]');
+  verify(find('[role=status]').textContent.includes('Next recall'),'due formula rated and rescheduled');
+  await loadPage('/');
+  const previousDay=frame.contentWindow.today()-1;
+  frame.contentWindow.eval("state.daily["+previousDay+"]=[{choice:0,correct:false},{choice:1,correct:true},{choice:0,correct:false}];save();drawDashboard()");
+  find('#daily-history').value=String(previousDay);find('#daily-history').dispatchEvent(new Event('change'));
+  verify(find('#quiz-title').textContent.includes('1 / 3 correct'),'legacy daily opens read-only in archive');click('#done');
+  // Keep in-progress challenges from the previous release playable at their original length.
+  frame.contentWindow.eval("delete state.daily[today()];delete state.dailyPlans[today()];const oldQuestion=dailyQuestions(today())[0];state.drafts['daily-'+today()]=[{choice:0,correct:oldQuestion.options[0]===oldQuestion.answer}];save();drawDashboard()");
+  click('#daily-button');verify(find('#quiz-meta').textContent.includes('2 of 3'),'original three-item draft resumes');
+  click('[data-choice]');click('#advance');click('[data-choice]');click('#advance');
+  verify(find('#quiz-title').textContent.includes('/ 3 correct'),'original daily can finish');click('#done');
+  frame.contentWindow.eval("progressStore.validate(progressStore.snapshot())");
+  for(const width of [375,768,1200]){
+    frame.style.width=width+'px';
+    for(const page of ['/','/library.html','/library.html?lesson=2#soil-phases','/formulas.html?batch=3#wall-movement','/formulas.html?batch=3#sheet','/review.html?phase=4#notebook','/review.html?phase=4#mastery']){
+      await loadPage(page);
+      verify(frame.contentDocument.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'no page overflow at '+width+'px on '+page);
+    }
+  }
+  out.dataset.status='passed';
+  out.textContent='Passed responsive study flows, backup transfer, all four new lesson batches, interactive diagram, formula deep links, filtered print sheet, recall practice, notebook notes, dated reviews, mastery and archived dailies.';
+})().catch(e=>{out.dataset.status='failed';out.textContent=e.stack||String(e);});
+function navigateReload(){return new Promise(resolve=>{frame.onload=resolve;frame.contentWindow.location.reload();});}
+</script>
