@@ -2,6 +2,17 @@ const {createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const validateRecords=require('../server/validate.cjs');
 const cookieName='fw_device', lifetime=180*86400, key='fieldwork:learner:v1';
 const maxBytes=2*1024*1024;
+// One learner shares one pairing limit across devices. Already paired devices
+// keep syncing while the pairing window is closed.
+const pairingWindow=`
+local failures = tonumber(redis.call('GET', KEYS[1]) or '0')
+if failures >= 5 then return math.max(1, redis.call('TTL', KEYS[1])) end
+if ARGV[1] == '1' then
+  redis.call('DEL', KEYS[1])
+elseif redis.call('INCR', KEYS[1]) == 1 then
+  redis.call('EXPIRE', KEYS[1], 300)
+end
+return 0`;
 const compareAndSave=`
 local current = tonumber(redis.call('HGET', KEYS[1], 'version') or '0')
 if current ~= tonumber(ARGV[1]) then return -1 end
@@ -35,8 +46,9 @@ module.exports=async function progress(req,res){
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Content-Type','application/json; charset=utf-8');
   res.setHeader('Vary','Cookie');
-  const secret=process.env.FIELDWORK_STUDY_CODE;
-  if(!secret || secret.length<32 || !process.env.UPSTASH_REDIS_REST_TOKEN || !process.env.UPSTASH_REDIS_REST_URL?.startsWith('https://'))
+  const secret=process.env.FIELDWORK_STUDY_CODE?.trim();
+  const redisToken=process.env.UPSTASH_REDIS_REST_TOKEN;
+  if(!secret || secret.length<6 || !redisToken || !process.env.UPSTASH_REDIS_REST_URL?.startsWith('https://'))
     return reply(503,{error:'not_configured'});
   if(!['GET','POST','PUT'].includes(req.method)) {res.setHeader('Allow','GET, POST, PUT');return reply(405,{error:'method'});}
   if(req.headers['x-fieldwork']!=='sync') return reply(403,{error:'request'});
@@ -46,7 +58,9 @@ module.exports=async function progress(req,res){
     if(origin.host!==req.headers.host || !['https:','http:'].includes(origin.protocol)) return reply(403,{error:'origin'});
   }
   const now=Math.floor(Date.now()/1000);
-  if(req.method!=='POST' && !authorized(req.headers.cookie,secret,now)) return reply(401,{error:'pair_required'});
+  // Keep existing long-code cookies valid. Short codes use server-only signing material.
+  const signingKey=secret.length>=32?secret:createHmac('sha256',redisToken).update(cookieName+':'+secret).digest();
+  if(req.method!=='POST' && !authorized(req.headers.cookie,signingKey,now)) return reply(401,{error:'pair_required'});
   let body;
   if(req.method!=='GET'){
     if(!req.headers['content-type']?.toLowerCase().startsWith('application/json')) return reply(415,{error:'json_required'});
@@ -57,9 +71,15 @@ module.exports=async function progress(req,res){
     }catch{return reply(400,{error:'invalid_json'});}
   }
   if(req.method==='POST'){
-    if(!equal(body?.code,secret)) return reply(401,{error:'invalid_code'});
+    const matches=equal(body?.code,secret);
+    try{
+      const wait=await redis(['EVAL',pairingWindow,1,'fieldwork:pairing:failures',matches?'1':'0']);
+      if(!Number.isInteger(wait) || wait<0) throw Error('Invalid pairing response');
+      if(wait){res.setHeader('Retry-After',String(wait));return reply(429,{error:'pairing_limited'});}
+    }catch{return reply(503,{error:'store_unavailable'});}
+    if(!matches) return reply(401,{error:'invalid_code'});
     const local=/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||'') && !process.env.VERCEL;
-    res.setHeader('Set-Cookie',`${cookieName}=${ticket(now+lifetime,secret)}; Path=/api; Max-Age=${lifetime}; HttpOnly; SameSite=Strict${local?'':'; Secure'}`);
+    res.setHeader('Set-Cookie',`${cookieName}=${ticket(now+lifetime,signingKey)}; Path=/api; Max-Age=${lifetime}; HttpOnly; SameSite=Strict${local?'':'; Secure'}`);
     return reply(200,{paired:true});
   }
   try{

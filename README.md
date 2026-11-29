@@ -51,7 +51,7 @@ Each suite starts a temporary local server and browser profile, exercises the ac
 ## Deploy on Vercel with Upstash Redis
 
 1. Sign in to the Upstash console. Create a **Redis** database on the Free plan and choose an available region close to the learner. Open its **REST API** credentials and copy the HTTPS REST URL and the standard read/write token. Fieldwork creates its own Redis key on the first save. [Upstash getting started](https://upstash.com/docs/redis/overall/getstarted) · [REST credentials](https://upstash.com/docs/redis/features/restapi)
-2. Generate the private study code on your own computer. Copy its output to a password manager. Keep all real credentials out of Git and the public `dist` directory.
+2. Choose a private, case-sensitive study code of six or more characters. Six letters are enough. Five incorrect attempts pause new device pairing for up to five minutes. To generate a longer code instead, use the optional command below. Keep all real credentials out of Git and the public `dist` directory.
 
    ```powershell
    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
@@ -64,7 +64,7 @@ Each suite starts a temporary local server and browser profile, exercises the ac
    |---|---|
    | `UPSTASH_REDIS_REST_URL` | The database’s HTTPS REST URL |
    | `UPSTASH_REDIS_REST_TOKEN` | Its read/write REST token |
-   | `FIELDWORK_STUDY_CODE` | The private random code from step 2 |
+   | `FIELDWORK_STUDY_CODE` | The private code from step 2 |
 
 5. Click **Deploy**. If you added or changed variables after a deployment, **Redeploy** for them to take effect. Open your stable production URL and pair the first device under **Progress sync**. Bookmark a lesson and wait for **Saved to cloud**. In another browser or on a phone, open the same URL, pair with the same code, and check the saved lessons. Pin a formula there and verify the change on the first device.
 6. To use the same database from localhost, copy `fieldwork/.env.example` to `fieldwork/.env.local` and fill in the following values. Restart `npm.cmd run dev`. This file is ignored by Git and Vercel. If your local browser already has progress, do this before starting new work in production.
@@ -75,7 +75,7 @@ Each suite starts a temporary local server and browser profile, exercises the ac
    FIELDWORK_STUDY_CODE=YOUR_GENERATED_STUDY_CODE
    ```
 
-**Troubleshooting.** “Saved on this device” on Vercel means the API is missing or its variables are incomplete. Check the project root, include the server files, use a study code of at least 32 characters and redeploy. “Awaiting cloud sync” can indicate a connection issue, an invalid database token or an unavailable database. Verify the token has write access. A single sync request supports up to 2 MiB. Keep the original device data until a second browser shows the expected progress.
+**Troubleshooting.** “Saved on this device” on Vercel means the API is missing or its variables are incomplete. Check the project root, include the server files, use a study code of at least six characters and redeploy. “Awaiting cloud sync” can indicate a connection issue, an invalid database token or an unavailable database. Verify the token has write access. A single sync request supports up to 2 MiB. Keep the original device data until a second browser shows the expected progress.
 
 **Costs and retention.** Personal use can cost $0/month within Vercel Hobby and Upstash Free limits. Fieldwork gives the study key no expiration. Upstash can archive a free database after at least 30 days of inactivity and provides a restore option in its console. [Upstash pricing](https://upstash.com/pricing/redis) · [Upstash inactivity and persistence FAQ](https://upstash.com/docs/redis/help/faq) · [Vercel Hobby](https://vercel.com/docs/plans/hobby)
 

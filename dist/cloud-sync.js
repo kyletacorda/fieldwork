@@ -137,7 +137,12 @@
     e.preventDefault();const field=form.elements.code,button=form.querySelector('button');
     button.disabled=true;
     try{await request('POST',{code:field.value.trim()});field.value='';show('checking','Connecting…');await sync();}
-    catch(e){show('locked','Connect this device',e.status===401?'That code did not match. Try the code from the site owner.':'Connection failed. Try again when the server is reachable.');}
+    catch(e){
+      let message='Connection failed. Try again when the server is reachable.';
+      if(e.status===401) message='That code did not match. Check the spelling and capitalization.';
+      if(e.status===429) message='Too many incorrect codes. Try again in five minutes.';
+      show('locked','Connect this device',message);
+    }
     finally{button.disabled=false;}
   };
   if(resolution) for(const b of resolution.querySelectorAll('button')) b.onclick=()=>sync(b.value);

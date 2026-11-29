@@ -28,6 +28,10 @@ test('API pairs a device, validates progress, rejects stale writes and reports s
   const url='http://127.0.0.1:'+server.address().port+'/api/progress';
   let cookie='';
   const request=(method,body,extra={})=>fetch(url,{method,headers:{'X-Fieldwork':'sync','Content-Type':'application/json',cookie,...extra},body:body===undefined?undefined:JSON.stringify(body)});
+  process.env.FIELDWORK_STUDY_CODE='short';
+  assert.equal((await request('GET')).status,503);
+  process.env.FIELDWORK_STUDY_CODE=fixture.code;
+  assert.equal(fixture.code.length,6);
   assert.equal((await request('GET')).status,401);
   assert.equal((await request('POST',{code:'incorrect'})).status,401);
   assert.equal((await request('POST',{code:fixture.code},{origin:'https://different.invalid'})).status,403);
@@ -40,6 +44,10 @@ test('API pairs a device, validates progress, rejects stale writes and reports s
   const writes=await Promise.all([request('PUT',{version:0,records}),request('PUT',{version:0,records})]);
   assert.deepEqual(writes.map(r=>r.status).sort(),[200,409]);
   assert.deepEqual(await (await request('GET')).json(),{version:1,records});
+  for(let i=0;i<5;i++) assert.equal((await request('POST',{code:fixture.code.toLowerCase()})).status,401);
+  const limited=await request('POST',{code:fixture.code});
+  assert.equal(limited.status,429);assert.ok(Number(limited.headers.get('retry-after'))>0);
+  assert.equal((await request('GET')).status,200);
   assert.equal((await request('GET',undefined,{'X-Fieldwork':''})).status,403);
   fixture.setOffline(true);assert.equal((await request('GET')).status,503);
   delete process.env.FIELDWORK_STUDY_CODE;assert.equal((await request('GET')).status,503);
