@@ -33,8 +33,8 @@ function authorized(cookie,secret,now){
   return expires>now && equal(token,ticket(expires,secret));
 }
 async function redis(cmd){
-  const response=await fetch(process.env.UPSTASH_REDIS_REST_URL,{method:'POST',redirect:'error',
-    headers:{Authorization:'Bearer '+process.env.UPSTASH_REDIS_REST_TOKEN,'Content-Type':'application/json'},
+  const response=await fetch(process.env.UPSTASH_REDIS_REST_URL.trim(),{method:'POST',redirect:'error',
+    headers:{Authorization:'Bearer '+process.env.UPSTASH_REDIS_REST_TOKEN.trim(),'Content-Type':'application/json'},
     body:JSON.stringify(cmd),signal:AbortSignal.timeout(8000)});
   if(!response.ok) throw Error('Store unavailable');
   const data=await response.json();
@@ -47,9 +47,14 @@ module.exports=async function progress(req,res){
   res.setHeader('Content-Type','application/json; charset=utf-8');
   res.setHeader('Vary','Cookie');
   const secret=process.env.FIELDWORK_STUDY_CODE?.trim();
-  const redisToken=process.env.UPSTASH_REDIS_REST_TOKEN;
-  if(!secret || secret.length<6 || !redisToken || !process.env.UPSTASH_REDIS_REST_URL?.startsWith('https://'))
-    return reply(503,{error:'not_configured'});
+  const redisToken=process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const issues=[];
+  if(!secret || secret.length<6) issues.push('FIELDWORK_STUDY_CODE needs at least six characters.');
+  if(!redisToken) issues.push('UPSTASH_REDIS_REST_TOKEN is missing.');
+  const redisUrl=process.env.UPSTASH_REDIS_REST_URL?.trim();
+  if(!redisUrl || !URL.canParse(redisUrl) || new URL(redisUrl).protocol!=='https:')
+    issues.push('UPSTASH_REDIS_REST_URL needs the full HTTPS REST URL.');
+  if(issues.length) return reply(503,{error:'not_configured',issues});
   if(!['GET','POST','PUT'].includes(req.method)) {res.setHeader('Allow','GET, POST, PUT');return reply(405,{error:'method'});}
   if(req.headers['x-fieldwork']!=='sync') return reply(403,{error:'request'});
   if(req.headers.origin){

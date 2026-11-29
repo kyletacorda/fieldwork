@@ -53,7 +53,9 @@
       body:body?JSON.stringify(body):undefined});
     let data;try{data=await response.json();}catch{}
     if(!response.ok || !data){
-      const error=new Error(data?.error||'unavailable');error.status=response.status;throw error;
+      const error=new Error(data?.error||'unavailable');error.status=response.status;
+      if(Array.isArray(data?.issues)) error.detail=data.issues.join(' ');
+      throw error;
     }
     return data;
   }
@@ -118,7 +120,8 @@
       if(navigator.locks) await navigator.locks.request('fieldwork-cloud-sync',job);else await job();
     }catch(e){
       if(e.status===401) show('locked','Connect this device','Enter the private study code once to share progress across devices.');
-      else if(e.status===404 || e.message==='not_configured') show('local','Saved on this device','Cloud sync is available when the server is configured.');
+      else if(e.status===404) show('local','Saved on this device','This site could not find /api/progress. On Vercel, check that the project root includes api/progress.js.');
+      else if(e.message==='not_configured') show('local','Saved on this device',e.detail||'The deployed API reports incomplete cloud settings. Check its Production variables and deployment version.');
       else if(e.status===409){again=true;show('waiting','Updating cloud progress…');}
       else if(e.status===413) show('error','Cloud storage limit reached','This record exceeds the 2 MiB sync limit. Your device still holds your progress.');
       else if(e.message==='older_cloud') show('error','Cloud version is older','The device copy is safe. Check the database configuration and retry.');

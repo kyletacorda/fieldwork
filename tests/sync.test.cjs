@@ -29,7 +29,18 @@ test('API pairs a device, validates progress, rejects stale writes and reports s
   let cookie='';
   const request=(method,body,extra={})=>fetch(url,{method,headers:{'X-Fieldwork':'sync','Content-Type':'application/json',cookie,...extra},body:body===undefined?undefined:JSON.stringify(body)});
   process.env.FIELDWORK_STUDY_CODE='short';
-  assert.equal((await request('GET')).status,503);
+  const misconfigured=await request('GET');
+  assert.equal(misconfigured.status,503);
+  assert.deepEqual((await misconfigured.json()).issues,['FIELDWORK_STUDY_CODE needs at least six characters.']);
+  const initialUrl=process.env.UPSTASH_REDIS_REST_URL;
+  process.env.UPSTASH_REDIS_REST_URL='redis://private-value';
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  assert.deepEqual((await (await request('GET')).json()).issues,[
+    'FIELDWORK_STUDY_CODE needs at least six characters.','UPSTASH_REDIS_REST_TOKEN is missing.',
+    'UPSTASH_REDIS_REST_URL needs the full HTTPS REST URL.'
+  ]);
+  process.env.UPSTASH_REDIS_REST_URL=' '+initialUrl+' ';
+  process.env.UPSTASH_REDIS_REST_TOKEN=' fixture-token ';
   process.env.FIELDWORK_STUDY_CODE=fixture.code;
   assert.equal(fixture.code.length,6);
   assert.equal((await request('GET')).status,401);
